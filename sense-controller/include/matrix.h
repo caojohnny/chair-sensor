@@ -18,7 +18,7 @@ struct Matrix2d
     double cells[2][2];
 };
 
-// Vector utilities
+// Vec2d utilities
 
 struct Vec2d vec2d_init(double a, double b);
 
@@ -31,6 +31,20 @@ struct Vec2d vec2d_row_mul(struct Vec2d vec, struct Matrix2d mat);
 struct Matrix2d vec2d_col_row_mul(struct Vec2d a, struct Vec2d b);
 
 double vec2d_dot_mul(struct Vec2d a, struct Vec2d b);
+
+// Vec3d utilities
+
+double vec3d_magnitude(struct Vec3d vec);
+
+struct Vec3d vec3d_scalar_mul(struct Vec3d vec, double C);
+
+struct Vec3d vec3d_add(struct Vec3d a, struct Vec3d b);
+
+struct Vec3d vec3d_normalize(struct Vec3d vec);
+
+double vec3d_dot(struct Vec3d a, struct Vec3d b);
+
+struct Vec3d vec3d_projection(struct Vec3d a, struct Vec3d b);
 
 // Matrix utilities
 

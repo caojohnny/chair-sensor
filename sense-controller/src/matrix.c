@@ -1,6 +1,8 @@
 #include <matrix.h>
 
-// Vector utilities
+#include <math.h>
+
+// Vec2d utilities
 
 struct Vec2d vec2d_init(double a, double b)
 {
@@ -46,6 +48,49 @@ struct Matrix2d vec2d_col_row_mul(struct Vec2d a, struct Vec2d b)
 double vec2d_dot_mul(struct Vec2d a, struct Vec2d b)
 {
     return a.cells[0] * b.cells[0] + a.cells[1] * b.cells[1];
+}
+
+// Vec3d utilities
+
+double vec3d_magnitude(struct Vec3d vec)
+{
+    return sqrt(vec.x * vec.x + vec.y * vec.y + vec.z * vec.z);
+}
+
+struct Vec3d vec3d_scalar_mul(struct Vec3d vec, double C)
+{
+    return (struct Vec3d) {
+        .x = C * vec.x,
+        .y = C * vec.y,
+        .z = C * vec.z
+    };
+}
+
+struct Vec3d vec3d_add(struct Vec3d a, struct Vec3d b)
+{
+    return (struct Vec3d) {
+        .x = a.x + b.x,
+        .y = a.y + b.y,
+        .z = a.z + b.z
+    };
+}
+
+struct Vec3d vec3d_normalize(struct Vec3d vec)
+{
+    return vec3d_scalar_mul(vec, 1 / vec3d_magnitude(vec));
+}
+
+double vec3d_dot(struct Vec3d a, struct Vec3d b)
+{
+    return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+struct Vec3d vec3d_projection(struct Vec3d a, struct Vec3d b)
+{
+    double scale_factor = vec3d_dot(a, b) / vec3d_magnitude(b);
+    struct Vec3d direction = vec3d_normalize(b);
+
+    return vec3d_scalar_mul(direction, scale_factor);
 }
 
 // Matrix utilities

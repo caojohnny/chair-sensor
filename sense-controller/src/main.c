@@ -1,0 +1,193 @@
+#include <zephyr/logging/log.h>
+#include <zephyr/drivers/i2c.h>
+#include <zephyr/drivers/uart.h>
+
+#include <math.h>
+
+#include <accelerometer.h>
+#include <bluetooth.h>
+#include <config.h>
+#include <console.h>
+#include <estimation.h>
+#include <tof.h>
+
+#define ACCEL_ADDR (0x6AU)
+
+#define STANDBY_DURATION_MS (5000U)
+#define TARE_DURATION_MS (10000U)
+#define ALIGN_DURATION_MS (30000U)
+
+#define CYCLE_DURATION_US (10000U)
+
+LOG_MODULE_REGISTER(main);
+
+// Prevent the sensor init from locking up due to stuck SDA
+static int early_i2c_recover(void)
+{
+    const struct device* device_i2c = DEVICE_DT_GET(DT_NODELABEL(i2c0));
+    if (!device_is_ready(device_i2c)) {
+        return -1;
+    }
+
+    return i2c_recover_bus(device_i2c);
+}
+SYS_INIT(early_i2c_recover, POST_KERNEL, 60);
+
+static void init_filters(struct EstimationState* state)
+{
+    // TOF LPF
+    double tof_b[2] = {0.7548, 0.7548};
+    double tof_a[2] = {1, -0.5096};
+    filter_init(&state->tof_lpf, tof_b, tof_a); 
+
+    // Accelerometer HPF
+    double accel_b[2] = {0.9138, -0.9138};
+    double accel_a[2] = {1, 0.8277};
+    filter_init(&state->accel_hpf, accel_b, accel_a);
+
+    // Kalman Filter
+    double accel_dt = CYCLE_DURATION_US / 1e6;
+    struct Matrix2d F = matrix2d_init(1, accel_dt, 0, 1);
+    struct Vec2d G = vec2d_init(accel_dt * accel_dt / 2, accel_dt);
+    struct Matrix2d P = matrix2d_init(2, 0.0033, 0.0033, 0.8);
+    struct Matrix2d Q = matrix2d_init(accel_dt * accel_dt * accel_dt / 3, accel_dt * accel_dt / 2, accel_dt * accel_dt / 2, accel_dt);
+    double R = 10;
+    struct Vec2d H = vec2d_init(1, 0);
+    struct Vec2d initial_value = vec2d_init(0, 0);
+    kf_init(&state->kf, F, G, P, Q, R, H, initial_value);
+}
+
+int main(void)
+{
+    // Console initialization
+    const struct device *const device_uart = DEVICE_DT_GET(DT_CHOSEN(zephyr_console));
+	uint32_t dtr = 0;
+
+	while (!dtr) {
+		uart_line_ctrl_get(device_uart, UART_LINE_CTRL_DTR, &dtr);
+
+		k_sleep(K_MSEC(100));
+	}
+
+    // Sensor initialization
+    struct AccelerometerSensor accel_sensor;
+    const struct device *device_i2c = DEVICE_DT_GET(DT_NODELABEL(i2c0));
+    bool rc = accelerometer_init(&accel_sensor, device_i2c, ACCEL_ADDR);
+    if (!rc)
+    {
+        LOG_ERR("failed to init accelerometer");
+        return -1;
+    }
+
+    struct TofSensor tof_sensor;
+    const struct device *device_tof = DEVICE_DT_GET(DT_NODELABEL(vl53l4cd));
+    rc = tof_init(&tof_sensor, device_tof);
+
+    // Estimation
+    struct EstimationState est_state;
+    est_init(&est_state,
+        STANDBY_DURATION_MS,
+        TARE_DURATION_MS,
+        ALIGN_DURATION_MS);
+
+    init_filters(&est_state);
+
+    // Bluetooth
+    rc = bt_uart_init();
+    if (!rc)
+    {
+        LOG_ERR("bluetooth init");
+        return -1;
+    }
+
+    // Config
+    struct Config config;
+    rc = config_init(&config);
+    if (!rc)
+    {
+        LOG_ERR("config init");
+        return -1;
+    }
+
+    rc = config_read(&config);
+    if (!rc)
+    {
+        LOG_ERR("config read");
+        return -1;
+    }
+
+    // Console
+    struct Console console;
+    rc = console_init(&console, &config, &est_state, device_uart);
+    if (!rc)
+    {
+        LOG_ERR("console init");
+    }
+
+    enum BtLogicState last_seated_state = BT_STATE_HIGH;
+
+    // Reset state on init
+    bt_send_state(BT_STATE_HIGH);
+
+    while (true)
+    {
+        uint32_t start = k_uptime_ticks();
+        struct Vec3d accel;
+        rc = accelerometer_read(&accel_sensor, &accel);
+        if (!rc)
+        {
+            LOG_ERR("failed to read accelerometer");
+            return -1;
+        }
+
+        double tof;
+        bool tof_valid = tof_read(&tof_sensor, &tof);
+
+        rc = est_step(&est_state, accel, tof, tof_valid);
+        if (!rc)
+        {
+            LOG_ERR("est_step failed");
+            return -1;
+        }
+
+        if (est_state.mode == EST_MODE_RUN)
+        {
+            double seat_level_cm = est_get_level(&est_state) * 100;
+            // printk("%f\r\n", seat_level_cm);
+
+            enum BtLogicState new_seated_state;
+            if (seat_level_cm < config.threshold_cm)
+            {
+                new_seated_state = BT_STATE_LOW;
+            }
+            else
+            {
+                new_seated_state = BT_STATE_HIGH;
+            }
+
+            if (new_seated_state != last_seated_state)
+            {
+                bt_send_state(new_seated_state);
+            }
+
+            last_seated_state = new_seated_state;
+        }
+
+        rc = console_step(&console);
+        if (!rc)
+        {
+            LOG_ERR("console step");
+            return -1;
+        }
+
+        int32_t elapsed = k_uptime_ticks() - start;
+        int32_t remaining = (int32_t) k_us_to_ticks_floor32(CYCLE_DURATION_US) - elapsed;
+        if (remaining > 0)
+        {
+            k_sleep_ticks(K_TICKS(remaining));
+        }
+    }
+
+    return 0;
+}
+

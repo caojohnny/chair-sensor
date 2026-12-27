@@ -34,3 +34,8 @@
 	};
 };
 
+&board_cdc_acm_uart {
+	tx-fifo-size = <4096>;
+    hw-flow-control;
+};
+

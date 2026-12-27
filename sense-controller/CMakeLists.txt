@@ -7,12 +7,16 @@ set(OPENOCD_NRF5_INTERFACE "stlink" CACHE STRING "" FORCE)
 set(OPENOCD_NRF5_TRANSPORT "hla_swd" CACHE STRING "" FORCE)
 
 find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
-project(chair-sensor)
+project(sense-controller)
 
 target_sources(app
     PRIVATE
         src/accelerometer.c
+        src/bluetooth.c
+        src/config.c
+        src/console.c
 		src/digital_filter.c
+        src/estimation.c
 		src/kalman_filter.c
 		src/main.c
 		src/matrix.c
