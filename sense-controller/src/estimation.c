@@ -7,13 +7,11 @@ LOG_MODULE_REGISTER(estimation);
 
 void est_init(struct EstimationState* state,
         uint32_t standby_duration_ms,
-        uint32_t tare_duration_ms,
         uint32_t align_duration_ms)
 {
     state->mode = EST_MODE_INIT;
 
     state->standby_duration_ms = standby_duration_ms;
-    state->tare_duration_ms = tare_duration_ms;
     state->align_duration_ms = align_duration_ms;
 }
 
@@ -44,18 +42,14 @@ bool est_step(struct EstimationState* state,
 
             break;
         case EST_MODE_TARE:
-            state->g = vec3d_normalize(
-                    vec3d_scalar_mul(
-                        vec3d_add(state->g, vec3d_normalize(accel)), 0.5));
-            state->tof_tare = (state->tof_tare + tof) / 2;
+            state->g_magnitude = vec3d_magnitude(accel);
+            state->g = vec3d_normalize(accel);
 
-            uint32_t tare_end_ms = state->standby_start_ms + 
-                state->standby_duration_ms +
-                state->tare_duration_ms;
-            if (current_ms >= tare_end_ms)
+            if (tof_valid)
             {
+                state->tof_tare = tof;
+
                 LOG_INF("align");
-                state->g_magnitude = vec3d_magnitude(accel);
                 state->mode = EST_MODE_ALIGN;
             }
 
@@ -78,8 +72,7 @@ bool est_step(struct EstimationState* state,
             {
                 uint32_t align_end_ms = state->standby_start_ms + 
                     state->standby_duration_ms +
-                    state->tare_duration_ms +
-                   state->align_duration_ms;
+                    state->align_duration_ms;
                 if (current_ms >= align_end_ms)
                 {
                     LOG_INF("run");
@@ -87,6 +80,10 @@ bool est_step(struct EstimationState* state,
                 }
 
                 state->g_magnitude += accel_filtered / 2;
+                state->g = vec3d_normalize(
+                        vec3d_scalar_mul(
+                            vec3d_add(state->g, vec3d_normalize(accel)), 0.5));
+
                 if (tof_valid)
                 {
                     state->tof_tare += state->tof_lpf.last_y / 2;

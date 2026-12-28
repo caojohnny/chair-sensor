@@ -1,0 +1,41 @@
+/ {
+	chosen {
+		zephyr,code-partition = &code_partition;
+	};
+};
+
+&flash0 {
+	/delete-node/ partitions;
+
+	partitions {
+		compatible = "fixed-partitions";
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		code_partition: partition@0 {
+			label = "code_partition";
+			reg = <0x00000000 0x000f8000>;
+		};
+
+		storage_partition: partition@f8000 {
+			label = "storage";
+			reg = <0x000f8000 0x00008000>;
+		};
+	};
+};
+
+&i2c0 {
+	compatible = "nordic,nrf-twim";
+
+	vl53l4cd: vl53l4cd@29 {
+		compatible = "st,vl53l4cd";
+		reg = <0x29>;
+		status = "okay";
+	};
+};
+
+&board_cdc_acm_uart {
+	tx-fifo-size = <4096>;
+    hw-flow-control;
+};
+

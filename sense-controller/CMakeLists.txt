@@ -18,6 +18,7 @@ target_sources(app
 		src/digital_filter.c
         src/estimation.c
 		src/kalman_filter.c
+		src/led.c
 		src/main.c
 		src/matrix.c
         src/tof.c

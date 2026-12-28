@@ -24,6 +24,8 @@ struct Console {
 
     struct Config* cfg;
     struct EstimationState* est_state;
+
+    bool debug_mode_enabled;
 };
 
 bool console_init(struct Console* console,

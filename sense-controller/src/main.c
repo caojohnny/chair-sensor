@@ -9,12 +9,12 @@
 #include <config.h>
 #include <console.h>
 #include <estimation.h>
+#include <led.h>
 #include <tof.h>
 
 #define ACCEL_ADDR (0x6AU)
 
 #define STANDBY_DURATION_MS (5000U)
-#define TARE_DURATION_MS (10000U)
 #define ALIGN_DURATION_MS (30000U)
 
 #define CYCLE_DURATION_US (10000U)
@@ -61,18 +61,31 @@ int main(void)
 {
     // Console initialization
     const struct device *const device_uart = DEVICE_DT_GET(DT_CHOSEN(zephyr_console));
-	uint32_t dtr = 0;
 
+    /* uint32_t dtr = 0;
 	while (!dtr) {
 		uart_line_ctrl_get(device_uart, UART_LINE_CTRL_DTR, &dtr);
 
 		k_sleep(K_MSEC(100));
-	}
+	} */
+
+    // LED
+    const struct gpio_dt_spec led_gpio = GPIO_DT_SPEC_GET(DT_ALIAS(led0), gpios);
+    struct LedController led;
+    bool rc = led_init(&led, &led_gpio);
+    if (!rc)
+    {
+        LOG_ERR("led init");
+        return -1;
+    }
+
+    // Turn LED on to indicate initialization
+    led_set_on(&led, true);
 
     // Sensor initialization
     struct AccelerometerSensor accel_sensor;
     const struct device *device_i2c = DEVICE_DT_GET(DT_NODELABEL(i2c0));
-    bool rc = accelerometer_init(&accel_sensor, device_i2c, ACCEL_ADDR);
+    rc = accelerometer_init(&accel_sensor, device_i2c, ACCEL_ADDR);
     if (!rc)
     {
         LOG_ERR("failed to init accelerometer");
@@ -87,7 +100,6 @@ int main(void)
     struct EstimationState est_state;
     est_init(&est_state,
         STANDBY_DURATION_MS,
-        TARE_DURATION_MS,
         ALIGN_DURATION_MS);
 
     init_filters(&est_state);
@@ -122,6 +134,7 @@ int main(void)
     if (!rc)
     {
         LOG_ERR("console init");
+        return -1;
     }
 
     enum BtLogicState last_seated_state = BT_STATE_HIGH;
@@ -129,9 +142,12 @@ int main(void)
     // Reset state on init
     bt_send_state(BT_STATE_HIGH);
 
+    int64_t next_wake = k_uptime_ticks();
+    const int64_t cycle_ticks = k_us_to_ticks_near64(CYCLE_DURATION_US);
     while (true)
     {
-        uint32_t start = k_uptime_ticks();
+        next_wake += cycle_ticks;
+
         struct Vec3d accel;
         rc = accelerometer_read(&accel_sensor, &accel);
         if (!rc)
@@ -152,8 +168,10 @@ int main(void)
 
         if (est_state.mode == EST_MODE_RUN)
         {
+            // When running, hold LED off
+            led_set_on(&led, false);
+
             double seat_level_cm = est_get_level(&est_state) * 100;
-            // printk("%f\r\n", seat_level_cm);
 
             enum BtLogicState new_seated_state;
             if (seat_level_cm < config.threshold_cm)
@@ -180,11 +198,10 @@ int main(void)
             return -1;
         }
 
-        int32_t elapsed = k_uptime_ticks() - start;
-        int32_t remaining = (int32_t) k_us_to_ticks_floor32(CYCLE_DURATION_US) - elapsed;
+        int64_t remaining = next_wake - k_uptime_ticks();
         if (remaining > 0)
         {
-            k_sleep_ticks(K_TICKS(remaining));
+            k_sleep(K_TIMEOUT_ABS_TICKS(next_wake));
         }
     }
 

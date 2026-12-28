@@ -9,12 +9,17 @@ static void handle_help(void)
     printk("Commands:\r\n");
     printk("  help            - Show this help\r\n");
     printk("  setthresh <val> - Set seated threshold value\r\n");
+    printk("  tare            - Tare\r\n");
     printk("  show            - Print threshold and current state\r\n");
+    printk("  debug           - Toggle debug mode\r\n");
 }
 
 static void handle_show(const struct Console* console)
 {
     printk("threshold (cm): %.8f\r\n", console->cfg->threshold_cm);
+
+    printk("est mode: %d\r\n", (int) console->est_state->mode);
+
     printk("g_magnitude: %.8f\r\n", console->est_state->g_magnitude);
     printk("g: %.8f %.8f %.8f\r\n",
             console->est_state->g.x,
@@ -63,6 +68,17 @@ static void handle_command(struct Console* console, char* line)
         return;
     }
 
+    if (strcmp(line, "tare") == 0)
+    {
+        console->est_state->mode = EST_MODE_INIT;
+    }
+
+    if (strcmp(line, "debug") == 0)
+    {
+        console->debug_mode_enabled = !console->debug_mode_enabled;
+        return;
+    }
+
     printk("Unknown command: %s\r\n", line);
 }
 
@@ -83,6 +99,8 @@ bool console_init(struct Console* console,
 
     console->cfg = cfg;
     console->est_state = est_state;
+
+    console->debug_mode_enabled = false;
 
     return true;
 }
@@ -122,6 +140,12 @@ bool console_step(struct Console* console)
         {
             console->line_len = 0U;
         }
+    }
+
+    if (console->debug_mode_enabled)
+    {
+        double seat_level_cm = est_get_level(console->est_state) * 100;
+        printk("%.4f\r\n", seat_level_cm);
     }
 
     return true;

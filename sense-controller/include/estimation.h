@@ -21,7 +21,6 @@ struct EstimationState
     enum EstimationMode mode;
 
     uint32_t standby_duration_ms;
-    uint32_t tare_duration_ms;
     uint32_t align_duration_ms;
 
     struct DigitalFilter1 tof_lpf;
@@ -37,7 +36,6 @@ struct EstimationState
 
 void est_init(struct EstimationState* state,
         uint32_t standby_duration_ms,
-        uint32_t tare_duration_ms,
         uint32_t align_duration_ms);
 
 bool est_step(struct EstimationState* state,
