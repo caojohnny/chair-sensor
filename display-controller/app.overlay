@@ -25,12 +25,14 @@
 };
 
 &i2c0 {
-	compatible = "nordic,nrf-twim";
+	hours_display: ht16k33@70 {
+		compatible = "holtek,ht16k33";
+		reg = <0x70>;
+	};
 
-	vl53l4cd: vl53l4cd@29 {
-		compatible = "st,vl53l4cd";
-		reg = <0x29>;
-		status = "okay";
+	mmss_display: ht16k33@71 {
+		compatible = "holtek,ht16k33";
+		reg = <0x71>;
 	};
 };
 

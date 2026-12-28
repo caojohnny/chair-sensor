@@ -83,8 +83,11 @@ int main(void)
     }
 
     // Display
+    const struct device *hours_display = DEVICE_DT_GET(DT_NODELABEL(hours_display));
+    const struct device *mmss_display = DEVICE_DT_GET(DT_NODELABEL(mmss_display));
+
     struct DisplayController disp;
-    rc = display_init(&disp);
+    rc = display_init(&disp, hours_display, mmss_display);
     if (!rc)
     {
         LOG_ERR("display init");

@@ -6,9 +6,13 @@
 
 struct DisplayController
 {
+    const struct device* hours_dev;
+    const struct device* mmss_dev;
 };
 
-bool display_init(struct DisplayController* disp);
+bool display_init(struct DisplayController* disp,
+        const struct device* hours_dev,
+        const struct device* mmss_dev);
 
 bool display_step(struct DisplayController* disp,
         uint64_t total_time_s);
