@@ -14,6 +14,8 @@ void kf_init(struct KalmanFilter2d* kf,
     kf->Q = Q;
     kf->R = R;
     kf->H = H;
+    kf->initial_value = initial_value;
+    kf->P = P;
 
     kf->x_hat_next = initial_value;
     kf->P_next = P;

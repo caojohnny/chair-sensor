@@ -18,6 +18,7 @@
 #define ALIGN_DURATION_MS (30000U)
 
 #define CYCLE_DURATION_US (10000U)
+#define US_PER_S (1000000U)
 
 LOG_MODULE_REGISTER(main);
 
@@ -79,9 +80,6 @@ int main(void)
         return -1;
     }
 
-    // Turn LED on to indicate initialization
-    led_set_on(&led, true);
-
     // Sensor initialization
     struct AccelerometerSensor accel_sensor;
     const struct device *device_i2c = DEVICE_DT_GET(DT_NODELABEL(i2c0));
@@ -138,15 +136,24 @@ int main(void)
     }
 
     enum BtLogicState last_seated_state = BT_STATE_HIGH;
-
-    // Reset state on init
-    bt_send_state(BT_STATE_HIGH);
+    uint64_t tof_invalid_cycles = 0;
 
     int64_t next_wake = k_uptime_ticks();
     const int64_t cycle_ticks = k_us_to_ticks_near64(CYCLE_DURATION_US);
     while (true)
     {
         next_wake += cycle_ticks;
+
+        if (est_state.mode == EST_MODE_INIT)
+        {
+            last_seated_state = BT_STATE_HIGH;
+
+            // Turn LED on to indicate initialization
+            led_set_on(&led, true);
+
+            // Reset state on init and re-tares
+            bt_send_state(last_seated_state);
+        }
 
         struct Vec3d accel;
         rc = accelerometer_read(&accel_sensor, &accel);
@@ -164,6 +171,37 @@ int main(void)
         {
             LOG_ERR("est_step failed");
             return -1;
+        }
+
+        // Measurement validity rejection
+        if (est_state.mode == EST_MODE_RUN && tof_valid)
+        {
+            double delta_cm = fabs(tof - est_state.tof_tare) * 100;
+            if (delta_cm > config.invalid_max_cm)
+            {
+                tof_valid = false;
+            }
+        }
+
+        if (!tof_valid)
+        {
+            tof_invalid_cycles++;
+        }
+        else
+        {
+            tof_invalid_cycles = 0;
+        }
+
+        uint64_t invalid_duration_us = tof_invalid_cycles * CYCLE_DURATION_US;
+        uint64_t retare_threshold_us = config.invalid_retare_s * US_PER_S; 
+        if (invalid_duration_us >= retare_threshold_us)
+        {
+            est_state.mode = EST_MODE_INIT;
+
+            // Reset invalid cycles
+            tof_invalid_cycles = 0;
+
+            LOG_INF("retare due to invalid TOF exceeding threshold");
         }
 
         if (est_state.mode == EST_MODE_RUN)

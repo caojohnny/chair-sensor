@@ -9,6 +9,8 @@
 
 struct Config {
     double threshold_cm;
+    double invalid_max_cm;
+    int invalid_retare_s;
 
     const struct flash_area* flash;
 };

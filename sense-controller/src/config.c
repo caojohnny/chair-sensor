@@ -16,11 +16,13 @@
 struct ConfigRecord {
 	uint32_t crc;
 	double threshold_cm;
+    double invalid_max_cm;
+    int invalid_retare_s;
 };
 
 static uint32_t compute_record_crc(const struct ConfigRecord *rec)
 {
-	return crc32_ieee((const uint8_t *)&rec->threshold_cm, sizeof(rec->threshold_cm));
+	return crc32_ieee((const uint8_t *)&rec->threshold_cm, sizeof(struct ConfigRecord) - offsetof(struct ConfigRecord, threshold_cm));
 }
 
 static bool is_all_erased(const void *data, size_t len)
@@ -43,6 +45,8 @@ bool config_init(struct Config *cfg)
 #else
 	cfg->flash = NULL;
 	cfg->threshold_cm = -1.0;
+    cfg->invalid_max_cm = 10;
+    cfg->invalid_retare_s = 60;
 
 	int rc = flash_area_open(PARTITION_ID(STORAGE_PARTITION), &cfg->flash);
 	if (rc)
@@ -81,6 +85,8 @@ bool config_read(struct Config *cfg)
 	}
 
 	cfg->threshold_cm = rec.threshold_cm;
+    cfg->invalid_max_cm = rec.invalid_max_cm;
+    cfg->invalid_retare_s = rec.invalid_retare_s;
 	return true;
 }
 
@@ -103,6 +109,8 @@ bool config_write(struct Config *cfg)
 
 	struct ConfigRecord rec = {
 		.threshold_cm = cfg->threshold_cm,
+        .invalid_max_cm = cfg->invalid_max_cm,
+        .invalid_retare_s = cfg->invalid_retare_s
 	};
 	rec.crc = compute_record_crc(&rec);
 

@@ -28,6 +28,16 @@ bool est_step(struct EstimationState* state,
             LOG_INF("init");
             state->standby_start_ms = current_ms;
             state->mode = EST_MODE_STANDBY;
+            
+            // Re-init filter states for re-tares
+            state->accel_hpf.last_x = 0;
+            state->accel_hpf.last_y = 0;
+
+            state->tof_lpf.last_x = 0;
+            state->tof_lpf.last_y = 0;
+
+            state->kf.x_hat_next = state->kf.initial_value;
+            state->kf.P_next = state->kf.P;
 
             break;
         case EST_MODE_STANDBY:

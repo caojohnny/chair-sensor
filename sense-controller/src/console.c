@@ -7,16 +7,20 @@
 static void handle_help(void)
 {
     printk("Commands:\r\n");
-    printk("  help            - Show this help\r\n");
-    printk("  setthresh <val> - Set seated threshold value\r\n");
-    printk("  tare            - Tare\r\n");
-    printk("  show            - Print threshold and current state\r\n");
-    printk("  debug           - Toggle debug mode\r\n");
+    printk("  help             - Show this help\r\n");
+    printk("  setthresh <val>  - Set seated threshold value\r\n");
+    printk("  setvalid <val>   - Set valid delta\r\n");
+    printk("  setinvtime <val> - Set invalid time before retare\r\n");
+    printk("  tare             - Tare\r\n");
+    printk("  show             - Print threshold and current state\r\n");
+    printk("  debug            - Toggle debug mode\r\n");
 }
 
 static void handle_show(const struct Console* console)
 {
     printk("threshold (cm): %.8f\r\n", console->cfg->threshold_cm);
+    printk("invalid_max (cm): %.8f\r\n", console->cfg->invalid_max_cm);
+    printk("invalid_retare (s): %d\r\n", console->cfg->invalid_retare_s);
 
     printk("est mode: %d\r\n", (int) console->est_state->mode);
 
@@ -64,6 +68,44 @@ static void handle_command(struct Console* console, char* line)
         config_write(console->cfg);
 
         printk("Updated threshold to %.2f\r\n", console->cfg->threshold_cm);
+
+        return;
+    }
+
+    if (strncmp(line, "setvalid ", 9) == 0)
+    {
+        char* end_ptr = NULL;
+        const char* arg = line + 9;
+        double value = strtod(arg, &end_ptr);
+        if (arg == end_ptr || *end_ptr != '\0')
+        {
+            printk("Invalid value\r\n");
+            return;
+        }
+
+        console->cfg->invalid_max_cm = value;
+        config_write(console->cfg);
+
+        printk("Updated invalid_max_cm to %.2f\r\n", console->cfg->invalid_max_cm);
+
+        return;
+    }
+
+    if (strncmp(line, "setinvtime ", 11) == 0)
+    {
+        char* end_ptr = NULL;
+        const char* arg = line + 11;
+        long value = strtol(arg, &end_ptr, 10);
+        if (arg == end_ptr || *end_ptr != '\0')
+        {
+            printk("Invalid value\r\n");
+            return;
+        }
+
+        console->cfg->invalid_retare_s = (int) value;
+        config_write(console->cfg);
+
+        printk("Updated invalid_retare_s to %d\r\n", console->cfg->invalid_retare_s);
 
         return;
     }

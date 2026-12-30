@@ -13,6 +13,10 @@ struct KalmanFilter2d
     // Correction
     double R;
     struct Vec2d H;
+
+    // Init states
+    struct Vec2d initial_value;
+    struct Matrix2d P;
     
     // State variables
     struct Vec2d x_hat_next;
