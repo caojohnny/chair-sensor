@@ -166,13 +166,6 @@ int main(void)
         double tof;
         bool tof_valid = tof_read(&tof_sensor, &tof);
 
-        rc = est_step(&est_state, accel, tof, tof_valid);
-        if (!rc)
-        {
-            LOG_ERR("est_step failed");
-            return -1;
-        }
-
         // Measurement validity rejection
         if (est_state.mode == EST_MODE_RUN && tof_valid)
         {
@@ -190,6 +183,13 @@ int main(void)
         else
         {
             tof_invalid_cycles = 0;
+        }
+
+        rc = est_step(&est_state, accel, tof, tof_valid);
+        if (!rc)
+        {
+            LOG_ERR("est_step failed");
+            return -1;
         }
 
         uint64_t invalid_duration_us = tof_invalid_cycles * CYCLE_DURATION_US;
